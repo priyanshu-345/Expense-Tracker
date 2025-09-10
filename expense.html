@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Expense Tracker Application</title>
+  <link rel="stylesheet" href="expense.css" />
+</head>
+<body>
+  <!-- Navigation Bar -->
+  <nav class="navbar">
+    <div class="nav-container">
+      <div class="nav-brand">
+        <h2>💰 Expense Tracker</h2>
+      </div>
+      
+      <div class="nav-menu">
+        <a href="#dashboard" class="nav-link active" data-section="dashboard">Dashboard</a>
+        <a href="#history" class="nav-link" data-section="history">History</a>
+        <a href="#add" class="nav-link" data-section="add">Add Transaction</a>
+        <a href="#settings" class="nav-link" data-section="settings">Settings</a>
+      </div>
+      
+      <div class="nav-user">
+        <span id="userInfo">Welcome!</span>
+        <button class="logout-btn" onclick="logout()">Logout</button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Main Content -->
+  <div class="main-content">
+    <!-- Dashboard Section -->
+    <section id="dashboard" class="content-section active">
+      <div class="container">
+        <div class="summary">
+          <h4>Your Balance</h4>
+          <h1 id="balance">₹0.00</h1>
+
+          <div class="main">
+            <div class="box">
+              <h4>Income</h4>
+              <p id="money-plus" class="money-plus">+₹0.00</p>
+            </div>
+            <div class="box">
+              <h4>Expense</h4>
+              <p id="money-minus" class="money-minus">-₹0.00</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- History Section -->
+    <section id="history" class="content-section">
+      <div class="container">
+        <div class="history">
+          <h3>Transaction History</h3>
+          <div class="filter-controls">
+            <select id="filterType" class="filter-select">
+              <option value="all">All Transactions</option>
+              <option value="income">Income Only</option>
+              <option value="expense">Expense Only</option>
+            </select>
+            <input type="date" id="filterDate" class="filter-date">
+          </div>
+          <ul id="list" class="list"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Add Transaction Section -->
+    <section id="add" class="content-section">
+      <div class="container">
+        <div class="add">
+          <h3>Add New Transaction</h3>
+          <form id="form">
+            <div class="form-control">
+              <label for="text">Description</label>
+              <input type="text" id="text" placeholder="Enter transaction description..." required />
+            </div>
+
+            <div class="form-control">
+              <label for="amount">Amount</label>
+              <div class="amount-input-group">
+                <select id="transactionType" class="type-select">
+                  <option value="expense">Expense (-)</option>
+                  <option value="income">Income (+)</option>
+                </select>
+                <input type="number" id="amount" placeholder="Enter amount..." required />
+              </div>
+            </div>
+
+            <div class="form-control">
+              <label for="category">Category</label>
+              <select id="category" class="category-select">
+                <option value="general">General</option>
+                <option value="food">Food & Dining</option>
+                <option value="transport">Transport</option>
+                <option value="entertainment">Entertainment</option>
+                <option value="shopping">Shopping</option>
+                <option value="bills">Bills & Utilities</option>
+                <option value="health">Health</option>
+                <option value="education">Education</option>
+                <option value="salary">Salary</option>
+                <option value="freelance">Freelance</option>
+                <option value="investment">Investment</option>
+              </select>
+            </div>
+
+            <button class="btn" type="submit">Add Transaction</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- Settings Section -->
+    <section id="settings" class="content-section">
+      <div class="container">
+        <div class="settings">
+          <h3>Settings</h3>
+          <div class="settings-grid">
+            <div class="setting-card">
+              <h4>Currency</h4>
+              <select id="currency" class="setting-select">
+                <option value="₹">₹ (INR)</option>
+                <option value="$">$ (USD)</option>
+                <option value="€">€ (EUR)</option>
+                <option value="£">£ (GBP)</option>
+              </select>
+            </div>
+            
+            <div class="setting-card">
+              <h4>Theme</h4>
+              <select id="theme" class="setting-select">
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </select>
+            </div>
+            
+            <div class="setting-card">
+              <h4>Export Data</h4>
+              <button class="btn btn-secondary" onclick="exportData()">Export to CSV</button>
+            </div>
+            
+            <div class="setting-card">
+              <h4>Clear Data</h4>
+              <button class="btn btn-danger" onclick="clearData()">Clear All Data</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="expense.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      const currentUser = localStorage.getItem('currentUser');
+      if (!currentUser) {
+        window.location.href = 'login.html';
+        return;
+      }
+      const user = JSON.parse(currentUser);
+      document.getElementById('userInfo').textContent = `Welcome, ${user.username}!`;
+      // Navigation
+      const navLinks = document.querySelectorAll('.nav-link');
+      const sections = document.querySelectorAll('.content-section');
+
+      navLinks.forEach(link => {
+        link.addEventListener('click', (e) => {
+          e.preventDefault();
+          const targetSection = link.getAttribute('data-section');
+          
+          // Update active nav link
+          navLinks.forEach(l => l.classList.remove('active'));
+          link.classList.add('active');
+          
+          // Show target section
+          sections.forEach(section => {
+            section.classList.remove('active');
+            if (section.id === targetSection) {
+              section.classList.add('active');
+            }
+          });
+        });
+      });
+
+      // Load settings
+      loadSettings();
+    });
+
+    function logout() {
+      localStorage.removeItem('currentUser');
+      window.location.href = 'login.html';
+    }
+
+    function loadSettings() {
+      const currency = localStorage.getItem('currency') || '₹';
+      const theme = localStorage.getItem('theme') || 'light';
+      
+      document.getElementById('currency').value = currency;
+      document.getElementById('theme').value = theme;
+    
+      document.body.className = theme;
+    }
+
+    function exportData() {
+      const transactions = JSON.parse(localStorage.getItem('transactions') || '[]');
+      if (transactions.length === 0) {
+        alert('No data to export!');
+        return;
+      }
+      
+      const csv = [
+        ['Date', 'Description', 'Amount', 'Category'],
+        ...transactions.map(t => [t.date, t.text, t.amount, t.category || 'general'])
+      ].map(row => row.join(',')).join('\n');
+      
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'expense-tracker-data.csv';
+      a.click();
+    }
+
+    function clearData() {
+      if (confirm('Are you sure you want to clear all data? This cannot be undone.')) {
+        localStorage.removeItem('transactions');
+        location.reload();
+      }
+    }
+  </script>
+</body>
+</html>
