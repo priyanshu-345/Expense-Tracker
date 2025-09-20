@@ -1,5 +1,6 @@
-// Enhanced Expense Tracker with Navigation and Features
+// Enhanced Expense Tracker with API Integration
 let transactions = [];
+const API_BASE_URL = 'http://localhost:3000/api';
 
 // Get elements
 const balance = document.getElementById("balance");
@@ -24,7 +25,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
 function setupEventListeners() {
   // Form submission
+  if (form) {
   form.addEventListener("submit", handleFormSubmit);
+  }
   
   // Filter controls
   if (filterType) {
@@ -46,250 +49,421 @@ function setupEventListeners() {
   }
 }
 
-function handleFormSubmit(e) {
+async function handleFormSubmit(e) {
   e.preventDefault();
 
-  if (text.value.trim() === "" || amount.value.trim() === "") {
-    showMessage("Please enter description and amount", "error");
+  if (!text.value.trim() || !amount.value) {
+    alert('Please fill in all fields');
     return;
   }
-
-  const amountValue = parseFloat(amount.value);
-  if (isNaN(amountValue) || amountValue <= 0) {
-    showMessage("Please enter a valid amount", "error");
-    return;
-  }
-
-  const finalAmount = transactionType.value === "expense" ? -amountValue : amountValue;
 
   const transaction = {
-    id: Date.now(),
-    text: text.value,
-    amount: finalAmount,
-    category: category.value,
-    date: new Date().toISOString(),
-    type: transactionType.value
+    text: text.value.trim(),
+    amount: parseFloat(amount.value),
+    type: transactionType.value,
+    category: category.value || 'general'
   };
 
-  transactions.push(transaction);
-  saveTransactions();
-  addTransactionDOM(transaction);
-  updateValues();
+  try {
+    const response = await fetch(`${API_BASE_URL}/transactions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${localStorage.getItem('token')}`
+      },
+      body: JSON.stringify(transaction)
+    });
 
-  // Reset form
-  text.value = "";
-  amount.value = "";
-  transactionType.value = "expense";
-  category.value = "general";
-  
-  showMessage("Transaction added successfully!", "success");
+    if (response.ok) {
+      // Clear form
+      text.value = '';
+      amount.value = '';
+      transactionType.value = 'expense';
+      category.value = 'general';
+      
+      // Reload transactions
+      await loadTransactions();
+    } else {
+      const error = await response.json();
+      alert(error.message || 'Failed to add transaction');
+    }
+  } catch (error) {
+    console.error('Error adding transaction:', error);
+    alert('Network error. Please try again.');
+  }
 }
 
-// Add transaction to list
-function addTransactionDOM(transaction) {
-  const sign = transaction.amount < 0 ? "-" : "+";
-  const li = document.createElement("li");
-  const currency = localStorage.getItem('currency') || '₹';
+async function loadTransactions() {
+  try {
+    const response = await fetch(`${API_BASE_URL}/transactions`, {
+      headers: {
+        'Authorization': `Bearer ${localStorage.getItem('token')}`
+      }
+    });
 
-  li.classList.add(transaction.amount < 0 ? "minus" : "plus");
+    if (response.ok) {
+      transactions = await response.json();
+      updateDisplay();
+    } else {
+      console.error('Failed to load transactions');
+    }
+  } catch (error) {
+    console.error('Error loading transactions:', error);
+  }
+}
 
-  const date = new Date(transaction.date).toLocaleDateString();
-  const categoryText = transaction.category ? ` (${transaction.category})` : '';
+async function loadSummary() {
+  try {
+    const response = await fetch(`${API_BASE_URL}/transactions/summary`, {
+      headers: {
+        'Authorization': `Bearer ${localStorage.getItem('token')}`
+      }
+    });
+
+    if (response.ok) {
+      const summary = await response.json();
+      updateSummary(summary);
+    }
+  } catch (error) {
+    console.error('Error loading summary:', error);
+  }
+}
+
+function updateSummary(summary) {
+  if (balance) balance.textContent = formatMoney(summary.balance);
+  if (money_plus) money_plus.textContent = `+${formatMoney(summary.income)}`;
+  if (money_minus) money_minus.textContent = `-${formatMoney(summary.expense)}`;
+}
+
+function updateDisplay() {
+  displayTransactions();
+  loadSummary();
+}
+
+function displayTransactions() {
+  if (!list) return;
+  
+  list.innerHTML = '';
+  
+  if (transactions.length === 0) {
+    list.innerHTML = '<li class="no-transactions">No transactions yet</li>';
+    return;
+  }
+
+  transactions.forEach(transaction => {
+    const li = document.createElement('li');
+    li.className = `transaction-item ${transaction.type}`;
+    
+    const sign = transaction.type === 'income' ? '+' : '-';
+    const amountClass = transaction.type === 'income' ? 'money-plus' : 'money-minus';
 
   li.innerHTML = `
-    <div class="transaction-info">
-      <div class="transaction-main">
-        <strong>${transaction.text}</strong>
-        <span class="transaction-amount">${sign}${currency}${Math.abs(transaction.amount)}</span>
+      <div class="transaction-content">
+        <span class="transaction-text">${transaction.text}</span>
+        <span class="transaction-category">${transaction.category}</span>
+        <span class="transaction-date">${formatDate(transaction.date)}</span>
+        <span class="${amountClass}">${sign}${formatMoney(transaction.amount)}</span>
       </div>
-      <div class="transaction-details">
-        <small>${date}${categoryText}</small>
+      <div class="transaction-actions">
+        <button class="btn-edit" onclick="editTransaction('${transaction._id}')">✏️</button>
+        <button class="btn-delete" onclick="deleteTransaction('${transaction._id}')">🗑️</button>
       </div>
-    </div>
-    <button class="delete-btn" onclick="removeTransaction(${transaction.id})">×</button>
   `;
 
   list.appendChild(li);
+  });
 }
 
-// Update balance, income, expense
-function updateValues() {
-  const amounts = transactions.map(t => t.amount);
-  const currency = localStorage.getItem('currency') || '₹';
+async function deleteTransaction(id) {
+  if (!confirm('Are you sure you want to delete this transaction?')) {
+    return;
+  }
 
-  const total = amounts.reduce((acc, item) => acc + item, 0).toFixed(2);
-  const income = amounts.filter(item => item > 0).reduce((acc, item) => acc + item, 0).toFixed(2);
-  const expense = (amounts.filter(item => item < 0).reduce((acc, item) => acc + item, 0) * -1).toFixed(2);
+  try {
+    const response = await fetch(`${API_BASE_URL}/transactions/${id}`, {
+      method: 'DELETE',
+      headers: {
+        'Authorization': `Bearer ${localStorage.getItem('token')}`
+      }
+    });
 
-  balance.innerText = `${currency}${total}`;
-  money_plus.innerText = `+${currency}${income}`;
-  money_minus.innerText = `-${currency}${expense}`;
-}
-
-// Remove transaction
-function removeTransaction(id) {
-  if (confirm("Are you sure you want to delete this transaction?")) {
-    transactions = transactions.filter(transaction => transaction.id !== id);
-    saveTransactions();
-    init();
-    showMessage("Transaction deleted successfully!", "success");
+    if (response.ok) {
+      await loadTransactions();
+    } else {
+      const error = await response.json();
+      alert(error.message || 'Failed to delete transaction');
+    }
+  } catch (error) {
+    console.error('Error deleting transaction:', error);
+    alert('Network error. Please try again.');
   }
 }
 
-// Filter transactions
-function filterTransactions() {
-  const filterTypeValue = filterType.value;
-  const filterDateValue = filterDate.value;
+function editTransaction(id) {
+  const transaction = transactions.find(t => t._id === id);
+  if (!transaction) return;
+
+  // Fill form with transaction data
+  text.value = transaction.text;
+  amount.value = transaction.amount;
+  transactionType.value = transaction.type;
+  category.value = transaction.category;
+
+  // Scroll to form
+  document.getElementById('add').scrollIntoView({ behavior: 'smooth' });
+  
+  // Store transaction ID for update
+  form.dataset.editingId = id;
+}
+
+async function filterTransactions() {
+  const type = filterType ? filterType.value : 'all';
+  const date = filterDate ? filterDate.value : '';
   
   let filteredTransactions = [...transactions];
   
-  // Filter by type
-  if (filterTypeValue === "income") {
-    filteredTransactions = filteredTransactions.filter(t => t.amount > 0);
-  } else if (filterTypeValue === "expense") {
-    filteredTransactions = filteredTransactions.filter(t => t.amount < 0);
+  if (type !== 'all') {
+    filteredTransactions = filteredTransactions.filter(t => t.type === type);
   }
   
-  // Filter by date
-  if (filterDateValue) {
-    const filterDateObj = new Date(filterDateValue);
+  if (date) {
+    const filterDateObj = new Date(date);
     filteredTransactions = filteredTransactions.filter(t => {
       const transactionDate = new Date(t.date);
       return transactionDate.toDateString() === filterDateObj.toDateString();
     });
   }
   
-  // Clear and rebuild list
-  list.innerHTML = "";
-  filteredTransactions.forEach(addTransactionDOM);
+  // Display filtered transactions
+  if (!list) return;
+  
+  list.innerHTML = '';
+  
+  if (filteredTransactions.length === 0) {
+    list.innerHTML = '<li class="no-transactions">No transactions found</li>';
+    return;
+  }
+
+  filteredTransactions.forEach(transaction => {
+    const li = document.createElement('li');
+    li.className = `transaction-item ${transaction.type}`;
+    
+    const sign = transaction.type === 'income' ? '+' : '-';
+    const amountClass = transaction.type === 'income' ? 'money-plus' : 'money-minus';
+    
+    li.innerHTML = `
+      <div class="transaction-content">
+        <span class="transaction-text">${transaction.text}</span>
+        <span class="transaction-category">${transaction.category}</span>
+        <span class="transaction-date">${formatDate(transaction.date)}</span>
+        <span class="${amountClass}">${sign}${formatMoney(transaction.amount)}</span>
+      </div>
+      <div class="transaction-actions">
+        <button class="btn-edit" onclick="editTransaction('${transaction._id}')">✏️</button>
+        <button class="btn-delete" onclick="deleteTransaction('${transaction._id}')">🗑️</button>
+      </div>
+    `;
+    
+    list.appendChild(li);
+  });
 }
 
-// Settings functions
+function init() {
+  // Initialize with default values
+  if (transactionType) transactionType.value = 'expense';
+  if (category) category.value = 'general';
+}
+
 function setupSettings() {
+  // Load saved settings
   const currency = localStorage.getItem('currency') || '₹';
   const theme = localStorage.getItem('theme') || 'light';
   
-  if (document.getElementById("currency")) {
-    document.getElementById("currency").value = currency;
+  if (document.getElementById('currency')) {
+    document.getElementById('currency').value = currency;
   }
-  if (document.getElementById("theme")) {
-    document.getElementById("theme").value = theme;
+  if (document.getElementById('theme')) {
+    document.getElementById('theme').value = theme;
   }
   
-  // Apply current theme
+  // Apply theme
   document.body.className = theme;
 }
 
 function updateCurrency() {
-  const currency = document.getElementById("currency").value;
+  const currency = document.getElementById('currency').value;
   localStorage.setItem('currency', currency);
-  init(); // Refresh display with new currency
-  showMessage("Currency updated!", "success");
+  updateDisplay();
 }
 
 function updateTheme() {
-  const theme = document.getElementById("theme").value;
+  const theme = document.getElementById('theme').value;
   localStorage.setItem('theme', theme);
   document.body.className = theme;
-  showMessage("Theme updated!", "success");
 }
 
-// Data persistence
-function saveTransactions() {
-  localStorage.setItem('transactions', JSON.stringify(transactions));
+function formatMoney(amount) {
+  const currency = localStorage.getItem('currency') || '₹';
+  return `${currency}${Math.abs(amount).toFixed(2)}`;
 }
 
-function loadTransactions() {
-  const saved = localStorage.getItem('transactions');
-  if (saved) {
-    transactions = JSON.parse(saved);
+function formatDate(dateString) {
+  const date = new Date(dateString);
+  return date.toLocaleDateString();
+}
+
+// Debug function to check transactions
+function debugTransactions() {
+  console.log('Current transactions:', transactions);
+  console.log('Transactions length:', transactions.length);
+  console.log('Token exists:', !!localStorage.getItem('token'));
+  return transactions.length;
+}
+
+// Test function to add sample data
+function addSampleTransaction() {
+  const sampleTransaction = {
+    text: 'Sample Transaction',
+    amount: 100,
+    type: 'expense',
+    category: 'general',
+    date: new Date()
+  };
+  transactions.push(sampleTransaction);
+  console.log('Added sample transaction. Total:', transactions.length);
+  updateDisplay();
+}
+
+
+// Complete transaction history download function
+async function downloadCompleteHistory() {
+  console.log('Downloading complete transaction history...');
+  
+  try {
+    const token = localStorage.getItem('token');
+    if (!token) {
+      alert('Please login first to download history');
+      return;
+    }
+
+    // Load all transactions
+    console.log('Loading all transactions...');
+    await loadTransactions();
+    console.log('Total transactions found:', transactions.length);
+
+    if (transactions.length === 0) {
+      alert('No transaction history found to download.');
+      return;
+    }
+
+    // Create detailed CSV content
+    let csvContent = 'S.No,Date,Time,Description,Amount,Type,Category,Status\n';
+    
+    transactions.forEach((t, index) => {
+      const date = new Date(t.date);
+      const dateStr = date.toISOString().split('T')[0];
+      const timeStr = date.toTimeString().split(' ')[0];
+      const description = `"${(t.text || '').replace(/"/g, '""')}"`;
+      const amount = t.amount || 0;
+      const type = t.type || 'expense';
+      const category = t.category || 'general';
+      const status = 'Completed';
+      
+      csvContent += `${index + 1},${dateStr},${timeStr},${description},${amount},${type},${category},${status}\n`;
+    });
+
+    // Add summary at the end
+    const totalIncome = transactions.filter(t => t.type === 'income').reduce((sum, t) => sum + (t.amount || 0), 0);
+    const totalExpense = transactions.filter(t => t.type === 'expense').reduce((sum, t) => sum + (t.amount || 0), 0);
+    const balance = totalIncome - totalExpense;
+    
+    csvContent += `\n\nSUMMARY\n`;
+    csvContent += `Total Transactions,${transactions.length}\n`;
+    csvContent += `Total Income,${totalIncome}\n`;
+    csvContent += `Total Expense,${totalExpense}\n`;
+    csvContent += `Balance,${balance}\n`;
+    csvContent += `Export Date,${new Date().toISOString().split('T')[0]}\n`;
+
+    // Create and download file
+    const dataStr = "data:text/csv;charset=utf-8," + encodeURIComponent(csvContent);
+    const downloadAnchorNode = document.createElement('a');
+    downloadAnchorNode.setAttribute("href", dataStr);
+    downloadAnchorNode.setAttribute("download", `complete-transaction-history-${new Date().toISOString().split('T')[0]}.csv`);
+    document.body.appendChild(downloadAnchorNode);
+    downloadAnchorNode.click();
+    downloadAnchorNode.remove();
+    
+    alert(`Complete transaction history downloaded! (${transactions.length} transactions)`);
+    
+  } catch (error) {
+    console.error('History download error:', error);
+    alert('Error downloading history: ' + error.message);
   }
 }
 
-// Initialize display
-function init() {
-  list.innerHTML = "";
-  transactions.forEach(addTransactionDOM);
-  updateValues();
+
+// Global functions for testing
+window.debugTransactions = debugTransactions;
+window.addSampleTransaction = addSampleTransaction;
+window.downloadCompleteHistory = downloadCompleteHistory;
+
+// Export function for CSV download - Uses Complete History
+async function exportData() {
+  console.log('Export button clicked!');
+  // Use the complete history download function
+  await downloadCompleteHistory();
 }
 
-// Utility functions
-function showMessage(text, type = 'info') {
-  // Create a temporary message element
-  const message = document.createElement('div');
-  message.className = `message ${type}`;
-  message.textContent = text;
-  message.style.cssText = `
+// Helper function to show messages
+function showMessage(text, type = 'error') {
+  const existing = document.querySelector('.message');
+  if (existing) existing.remove();
+  
+  const msg = document.createElement('div');
+  msg.className = `message ${type}`;
+  msg.textContent = text;
+  msg.style.cssText = `
     position: fixed;
     top: 20px;
     right: 20px;
-    padding: 12px 20px;
-    border-radius: 8px;
+    padding: 15px 20px;
+    border-radius: 5px;
     color: white;
-    font-weight: 500;
+    font-weight: bold;
     z-index: 1000;
-    animation: slideInRight 0.3s ease;
+    ${type === 'success' ? 'background: #4CAF50;' : 'background: #f44336;'}
   `;
   
-  if (type === 'success') {
-    message.style.background = 'linear-gradient(135deg, #51cf66 0%, #40c057 100%)';
-  } else if (type === 'error') {
-    message.style.background = 'linear-gradient(135deg, #ff6b6b 0%, #ee5a52 100%)';
-  } else {
-    message.style.background = 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)';
-  }
-  
-  document.body.appendChild(message);
-  
+  document.body.appendChild(msg);
   setTimeout(() => {
-    message.style.animation = 'slideOutRight 0.3s ease';
-    setTimeout(() => message.remove(), 300);
+    if (msg.parentNode) {
+      msg.parentNode.removeChild(msg);
+    }
   }, 3000);
 }
 
-// Add CSS animations
-const style = document.createElement('style');
-style.textContent = `
-  @keyframes slideInRight {
-    from {
-      opacity: 0;
-      transform: translateX(100%);
+// Clear all data function
+async function clearData() {
+  if (!confirm('Are you sure you want to clear all data? This cannot be undone.')) {
+    return;
+  }
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/transactions`, {
+      method: 'DELETE',
+      headers: {
+        'Authorization': `Bearer ${localStorage.getItem('token')}`
+      }
+    });
+
+    if (response.ok) {
+      await loadTransactions();
+    } else {
+      const error = await response.json();
+      alert(error.message || 'Failed to clear data');
     }
-    to {
-      opacity: 1;
-      transform: translateX(0);
-    }
+  } catch (error) {
+    console.error('Error clearing data:', error);
+    alert('Network error. Please try again.');
   }
-  
-  @keyframes slideOutRight {
-    from {
-      opacity: 1;
-      transform: translateX(0);
-    }
-    to {
-      opacity: 0;
-      transform: translateX(100%);
-    }
-  }
-  
-  .transaction-info {
-    flex: 1;
-  }
-  
-  .transaction-main {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 4px;
-  }
-  
-  .transaction-details {
-    font-size: 0.8rem;
-    color: #666;
-  }
-  
-  .transaction-amount {
-    font-weight: bold;
-  }
-`;
-document.head.appendChild(style);
+}

@@ -3,6 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-Content-Type-Options" content="nosniff">
+    <meta http-equiv="X-XSS-Protection" content="1; mode=block">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'">
     <title>Login - Expense Tracker</title>
     <link rel="stylesheet" href="login.css">
 </head>
@@ -16,14 +19,14 @@
 
             <form id="loginForm" class="login-form">
                 <div class="form-group">
-                    <label for="username">Username</label>
-                    <input type="text" id="username" required placeholder="Enter your username">
+                    <label for="loginUsername">Email</label>
+                    <input type="email" id="loginUsername" required placeholder="Enter your email">
                 </div>
 
                 <div class="form-group password-field">
-                    <label for="password">Password</label>
-                    <input type="password" id="password" required placeholder="Enter your password">
-                    <button type="button" class="password-toggle" onclick="togglePassword('password')">👁️</button>
+                    <label for="loginPassword">Password</label>
+                    <input type="password" id="loginPassword" required placeholder="Enter your password">
+                    <button type="button" class="password-toggle" onclick="togglePassword('loginPassword')">👁️</button>
                 </div>
 
                 <button type="submit" class="btn btn-primary login-btn">Login</button>

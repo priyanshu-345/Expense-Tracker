@@ -1,90 +1,96 @@
-// Login functionality with registered users + simple forgot-password
-let users = [];
+// Login functionality with API integration
+const API_BASE_URL = 'http://localhost:3000/api';
+
+// Clear any existing tokens to avoid conflicts
+localStorage.removeItem('token');
+localStorage.removeItem('currentUser');
 
 // Initialize login page
 document.addEventListener('DOMContentLoaded', () => {
-	// Load users from storage
-	users = JSON.parse(localStorage.getItem('users') || '[]');
+  // Show success toast if just registered
+  if (localStorage.getItem('justRegistered') === '1') {
+    showMessage('Registration successful. Please login.', 'success');
+    localStorage.removeItem('justRegistered');
+  }
 
-	// Show success toast if just registered
-	if (localStorage.getItem('justRegistered') === '1') {
-		showMessage('Registration successful. Please login.', 'success');
-		localStorage.removeItem('justRegistered');
-	}
+  const loginForm = document.getElementById('loginForm');
+  const forgotForm = document.getElementById('forgotForm');
+  const toggleForgot = document.getElementById('toggleForgot');
 
-	const form = document.getElementById('loginForm');
-	form.addEventListener('submit', (e) => {
-		e.preventDefault();
-		const username = document.getElementById('username').value.trim();
-		const password = document.getElementById('password').value;
+  // Toggle forgot password form
+  if (toggleForgot) {
+    toggleForgot.addEventListener('click', (e) => {
+    e.preventDefault();
+      if (forgotForm.style.display === 'none') {
+        forgotForm.style.display = 'block';
+        loginForm.style.display = 'none';
+      } else {
+        forgotForm.style.display = 'none';
+        loginForm.style.display = 'block';
+      }
+    });
+  }
 
-		if (!username || !password) {
-			showMessage('Please enter username and password');
-			return;
-		}
+  loginForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const email = document.getElementById('loginUsername').value; // Using email for login
+    const password = document.getElementById('loginPassword').value;
+    
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ email, password })
+      });
 
-		const match = users.find(u => u.username.toLowerCase() === username.toLowerCase() && u.password === password);
-		if (match) {
-			localStorage.setItem('currentUser', JSON.stringify({ username: match.username }));
-			window.location.href = 'expense.html';
-		} else {
-			showMessage('Invalid credentials');
-		}
-	});
+      const data = await response.json();
 
-	// Forgot password UI toggle
-	const toggleForgot = document.getElementById('toggleForgot');
-	const forgotForm = document.getElementById('forgotForm');
-	if (toggleForgot && forgotForm) {
-		toggleForgot.addEventListener('click', (e) => {
-			e.preventDefault();
-			forgotForm.style.display = forgotForm.style.display === 'none' ? 'block' : 'none';
-		});
-		forgotForm.addEventListener('submit', (e) => {
-			e.preventDefault();
-			const fpUsername = document.getElementById('fpUsername').value.trim();
-			const newPass = document.getElementById('fpNewPass').value;
-			const confirm = document.getElementById('fpConfirm').value;
+      if (response.ok) {
+        // Store token and user info
+        localStorage.setItem('token', data.token);
+        localStorage.setItem('currentUser', JSON.stringify(data.user));
+      
+      // Redirect to main app
+      window.location.href = 'index.html';
+    } else {
+        showMessage(data.message || 'Login failed!');
+      }
+    } catch (error) {
+      console.error('Login error:', error);
+      showMessage('Network error. Please try again.');
+    }
+  });
 
-			if (!fpUsername || !newPass || !confirm) {
-				showMessage('Please fill all reset fields');
-				return;
-			}
-			if (newPass.length < 4) {
-				showMessage('Password must be at least 4 characters');
-				return;
-			}
-			if (newPass !== confirm) {
-				showMessage('Passwords do not match');
-				return;
-			}
-
-			const idx = users.findIndex(u => u.username.toLowerCase() === fpUsername.toLowerCase());
-			if (idx === -1) {
-				showMessage('User not found');
-				return;
-			}
-
-			users[idx].password = newPass;
-			localStorage.setItem('users', JSON.stringify(users));
-			showMessage('Password updated. You can login now.', 'success');
-			forgotForm.reset();
-			forgotForm.style.display = 'none';
-		});
-	}
+  // Forgot password form
+  if (forgotForm) {
+    forgotForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+      showMessage('Password reset feature not implemented yet. Please contact support.', 'error');
+    });
+  }
 });
 
 function showMessage(text, type = 'error') {
-	const existing = document.querySelector('.message');
-	if (existing) existing.remove();
-	const msg = document.createElement('div');
-	msg.className = `message ${type}`;
-	msg.textContent = text;
-	document.querySelector('.login-card').prepend(msg);
-	setTimeout(() => msg.remove(), 3000);
+  const existing = document.querySelector('.message');
+  if (existing) existing.remove();
+  const msg = document.createElement('div');
+  msg.className = `message ${type}`;
+  msg.textContent = text;
+  msg.style.cssText = `
+    padding: 10px;
+    margin: 10px 0;
+    border-radius: 4px;
+    text-align: center;
+    ${type === 'success' ? 'background: #d4edda; color: #155724; border: 1px solid #c3e6cb;' : 'background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb;'}
+  `;
+  document.querySelector('.login-card').prepend(msg);
+  setTimeout(() => msg.remove(), 3000);
 }
 
 function logout() {
-	localStorage.removeItem('currentUser');
-	window.location.href = 'login.html';
+  localStorage.removeItem('currentUser');
+  window.location.href = 'login.html';
 }
